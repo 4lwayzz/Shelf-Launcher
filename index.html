@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' file:; media-src 'self' file:">
+  <title>Shelf</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <div id="banner"></div>
+    <div id="me"><div id="avatar"></div><h1 id="name"></h1><button id="editProfile">Edit profile</button></div>
+  </header>
+  <nav><input id="search" type="search" placeholder="Search games" aria-label="Search games"><button id="add" class="primary">Add game</button></nav>
+  <main id="games"></main>
+
+  <dialog id="gameDialog"><form>
+    <h2>Game</h2>
+    <label>Game file (.exe, .bat, .lnk)<span><input name="exe" readonly required><button type="button" data-pick="exe">Browse</button></span></label>
+    <label>Name<input name="name" placeholder="Uses the file name if empty"></label>
+    <label>Game folder<span><input name="folder" readonly><button type="button" data-pick="folder">Browse</button></span></label>
+    <label>Launch options<input name="args" placeholder="-windowed"></label>
+    <label>Icon<span><input name="iconSrc" readonly placeholder="Keep current or use the exe icon"><button type="button" data-pick="image">Browse</button></span></label>
+    <label>Cover (can be animated)<span><input name="coverSrc" readonly placeholder="Keep current"><button type="button" data-pick="motion">Browse</button></span></label>
+    <footer><button type="button" data-close>Cancel</button><button class="primary">Save game</button></footer>
+  </form></dialog>
+
+  <dialog id="profileDialog"><form>
+    <h2>Profile</h2>
+    <label>Name<input name="name" maxlength="32"></label>
+    <label>Profile picture<span><input name="avatarSrc" readonly placeholder="Keep current"><button type="button" data-pick="motion">Browse</button></span></label>
+    <label class="check"><input type="checkbox" name="clearAvatar">Remove picture</label>
+    <label>Banner<span><input name="bannerSrc" readonly placeholder="Keep current"><button type="button" data-pick="motion">Browse</button></span></label>
+    <label class="check"><input type="checkbox" name="clearBanner">Remove banner</label>
+    <footer><button type="button" data-close>Cancel</button><button class="primary">Save profile</button></footer>
+  </form></dialog>
+  <script src="renderer.js"></script>
+</body>
+</html>

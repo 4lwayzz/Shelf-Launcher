@@ -1,0 +1,18 @@
+{
+  "name": "shelf-launcher",
+  "version": "1.0.0",
+  "description": "Open-source local game launcher with custom profiles",
+  "author": "Shelf contributors",
+  "license": "MIT",
+  "main": "main.js",
+  "scripts": { "start": "electron .", "dist": "electron-builder --win --publish never" },
+  "devDependencies": { "electron": "^45.8.0", "electron-builder": "^26.0.0" },
+  "build": {
+    "appId": "io.github.shelflauncher",
+    "productName": "Shelf",
+    "files": ["main.js", "preload.js", "renderer.js", "index.html", "style.css"],
+    "win": { "target": ["nsis", "portable"] },
+    "nsis": { "artifactName": "Shelf-Setup-${version}.${ext}" },
+    "portable": { "artifactName": "Shelf-Portable-${version}.${ext}" }
+  }
+}
