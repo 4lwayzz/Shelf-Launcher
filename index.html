@@ -7,15 +7,39 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <header>
-    <div id="banner"></div>
-    <div id="me"><div id="avatar"></div><h1 id="name"></h1><button id="cloud">Set up cloud saves</button><button id="trophies">Achievements</button><button id="editProfile">Edit profile</button></div>
-  </header>
-  <div id="tabs" role="tablist"><button role="tab" data-tab="library" aria-selected="true">Library</button><button role="tab" data-tab="top" aria-selected="false">Most played</button><button role="tab" data-tab="free" aria-selected="false">Free games</button></div>
-  <nav><input id="search" type="search" placeholder="Search games" aria-label="Search games"><button id="add" class="primary">Add game</button></nav>
-  <main id="games"></main>
-  <section id="top" class="panel" hidden></section>
-  <section id="free" class="panel" hidden></section>
+  <aside>
+    <button class="me" data-tab="home"><span id="mini"></span><strong id="miniName"></strong></button>
+    <button data-tab="home" aria-selected="true">⌂ Home</button>
+    <button data-tab="library">▦ Library</button>
+    <button data-tab="top">★ Most played</button>
+    <button data-tab="free">♣ Free games</button>
+    <button id="trophies">Achievements</button>
+    <button data-tab="settings">⚙ Settings</button>
+    <h2>My games</h2>
+    <div id="side"></div>
+  </aside>
+  <div id="content">
+    <div data-page="home">
+      <header>
+        <div id="banner"></div>
+        <div id="me"><div id="avatar"></div><h1 id="name"></h1><button id="editProfile">Edit profile</button></div>
+      </header>
+      <div id="stats"></div>
+      <h2 class="heading">Continue playing</h2>
+      <div id="recent" class="grid"></div>
+    </div>
+    <div data-page="library" hidden>
+      <nav><input id="search" type="search" placeholder="Search games" aria-label="Search games"><button id="add" class="primary">Add game</button></nav>
+      <main id="games"></main>
+    </div>
+    <section id="top" class="panel" data-page="top" hidden></section>
+    <section id="free" class="panel" data-page="free" hidden></section>
+    <section class="panel" data-page="settings" hidden>
+      <h2>Theme</h2><div id="themes"></div>
+      <label>Custom accent colour<input id="accent" type="color"></label>
+      <h2>Saves</h2><button id="cloud">Set up cloud saves</button>
+    </section>
+  </div>
 
   <dialog id="gameDialog"><form>
     <h2>Game</h2>

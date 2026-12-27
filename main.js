@@ -11,7 +11,7 @@ const RUNNABLE = ['exe', 'bat', 'cmd', 'lnk'];
 const ext = f => path.extname(f).slice(1).toLowerCase();
 const running = new Map(); // game id -> start time
 let win, dataFile, mediaDir;
-let data = { profile: { name: 'Player', avatar: null, banner: null }, games: [], achievements: {}, sites: [] };
+let data = { profile: { name: 'Player', avatar: null, banner: null }, games: [], achievements: {}, sites: [], theme: { name: 'Midnight', accent: null } };
 
 const SITES = [
   ['steam', 'Steam', 'Free to play games', 'https://store.steampowered.com/genre/Free%20to%20Play/'],
@@ -52,7 +52,7 @@ function load() {
   if (!fs.existsSync(dataFile)) return;
   try {
     const saved = JSON.parse(fs.readFileSync(dataFile, 'utf8'));
-    data = { profile: { ...data.profile, ...saved.profile }, games: saved.games || [], achievements: saved.achievements || {}, sites: saved.sites || [], cloud: saved.cloud || null };
+    data = { profile: { ...data.profile, ...saved.profile }, games: saved.games || [], achievements: saved.achievements || {}, sites: saved.sites || [], cloud: saved.cloud || null, theme: saved.theme || data.theme };
   } catch {
     fs.copyFileSync(dataFile, `${dataFile}.broken-${Date.now()}`); // never lose a library
   }
@@ -66,6 +66,7 @@ function state() {
   const p = data.profile;
   return {
     cloud: data.cloud || null,
+    theme: data.theme,
     sites: SITES.map(([id, name, text]) => ({ id, name, text, chosen: data.sites.includes(id) })),
     achievements: ACHIEVEMENTS.map(([id, title, text]) => ({ id, title, text, unlocked: data.achievements[id] || null })),
     profile: { name: p.name, avatar: url(p.avatar), banner: url(p.banner) },
@@ -160,7 +161,7 @@ async function play(id) {
   const openWithSystem = async () => {
     const error = await shell.openPath(game.exe);
     if (error) throw new Error(error);
-    game.plays = (game.plays || 0) + 1;
+    game.plays = (game.plays || 0) + 1; game.lastPlayed = Date.now();
     save(); push();
   };
   if (ext(game.exe) !== 'exe') return openWithSystem();
@@ -170,7 +171,7 @@ async function play(id) {
       const child = spawn(game.exe, args, { cwd: path.dirname(game.exe), detached: true, stdio: 'ignore' });
       child.once('error', reject);
       child.once('exit', () => stop(id));
-      child.once('spawn', () => { running.set(id, Date.now()); game.plays = (game.plays || 0) + 1; save(); child.unref(); push(); resolve(); });
+      child.once('spawn', () => { running.set(id, Date.now()); game.plays = (game.plays || 0) + 1; game.lastPlayed = Date.now(); save(); child.unref(); push(); resolve(); });
     });
   } catch {
     await openWithSystem(); // e.g. games that require administrator rights
@@ -231,6 +232,10 @@ const handlers = {
     return true;
   },
   'game:play': play,
+  'theme:save': ({ name, accent }) => {
+    data.theme = { name: String(name), accent: /^#[0-9a-f]{6}$/i.test(accent) ? accent : null };
+    save(); push();
+  },
   'saves:backup': backup,
   'saves:restore': restore,
   'cloud:choose': async () => {
