@@ -1,0 +1,16 @@
+name: Build Windows app
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - run: npm install
+      - run: npm run dist
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Shelf-windows
+          path: dist/*.exe
