@@ -48,3 +48,4 @@ footer { display: flex; justify-content: flex-end; gap: 8px; }
 .row img { width: 28px; height: 28px; }
 .row strong { min-width: 140px; }
 .row progress, .row span { flex: 1; accent-color: var(--accent); }
+.xp { display: block; width: 100%; height: 6px; accent-color: var(--accent); }

@@ -52,7 +52,7 @@ function load() {
   if (!fs.existsSync(dataFile)) return;
   try {
     const saved = JSON.parse(fs.readFileSync(dataFile, 'utf8'));
-    data = { profile: { ...data.profile, ...saved.profile }, games: saved.games || [], achievements: saved.achievements || {}, sites: saved.sites || [] };
+    data = { profile: { ...data.profile, ...saved.profile }, games: saved.games || [], achievements: saved.achievements || {}, sites: saved.sites || [], cloud: saved.cloud || null };
   } catch {
     fs.copyFileSync(dataFile, `${dataFile}.broken-${Date.now()}`); // never lose a library
   }
@@ -65,6 +65,7 @@ const url = name => name ? pathToFileURL(path.join(mediaDir, name)).href : null;
 function state() {
   const p = data.profile;
   return {
+    cloud: data.cloud || null,
     sites: SITES.map(([id, name, text]) => ({ id, name, text, chosen: data.sites.includes(id) })),
     achievements: ACHIEVEMENTS.map(([id, title, text]) => ({ id, title, text, unlocked: data.achievements[id] || null })),
     profile: { name: p.name, avatar: url(p.avatar), banner: url(p.banner) },
@@ -97,7 +98,60 @@ function stop(id) {
   if (game) game.seconds += Math.round((Date.now() - started) / 1000);
   save();
   push();
+  if (data.cloud && game?.saves) backup(id).catch(e => {
+    if (win && !win.isDestroyed()) dialog.showMessageBox(win, { type: 'warning', message: 'Saves were not backed up', detail: e.message });
+  });
 }
+
+const inside = (parent, child) => {
+  const r = path.relative(parent, child);
+  return r !== '..' && !r.startsWith('..' + path.sep) && !path.isAbsolute(r);
+};
+function checkSaves(dir) {
+  if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) throw new Error('Save folder not found: ' + dir);
+  if (['home', 'documents', 'appData', 'desktop'].some(k => inside(dir, app.getPath(k)))) throw new Error("Choose the game's own save folder, not a whole user folder.");
+  if (data.cloud && (inside(dir, data.cloud) || inside(data.cloud, dir))) throw new Error('The save folder and the cloud folder must be separate.');
+}
+const safeName = n => n.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').replace(/[. ]+$/, '') || 'game';
+function cloudDir(game) {
+  if (!data.cloud || !fs.existsSync(data.cloud)) throw new Error('Cloud folder not found. Is Google Drive running?');
+  if (!game.saves) throw new Error('Set a save folder for this game first.');
+  checkSaves(game.saves);
+  const name = safeName(game.name).toLowerCase();
+  if (data.games.some(g => g !== game && g.saves && safeName(g.name).toLowerCase() === name)) throw new Error('Two games have the same name. Rename one first.');
+  return path.join(data.cloud, 'ShelfSaves', safeName(game.name));
+}
+const versions = dir => fs.existsSync(dir) ? fs.readdirSync(dir).filter(n => /^\d+$/.test(n)).sort((a, b) => b - a) : [];
+const busy = new Set();
+async function withGame(id, task) {
+  const game = data.games.find(g => g.id === id);
+  if (!game || busy.has(id)) return;
+  busy.add(id);
+  try { return await task(game); } finally { busy.delete(id); }
+}
+const backup = id => withGame(id, async game => {
+  const dir = cloudDir(game), stamp = String(Date.now()), tmp = path.join(dir, stamp + '.tmp');
+  if (!fs.readdirSync(game.saves).length) throw new Error('The save folder is empty, so nothing was backed up.');
+  await fs.promises.cp(game.saves, tmp, { recursive: true });
+  fs.renameSync(tmp, path.join(dir, stamp));
+  for (const old of versions(dir).slice(5)) fs.rmSync(path.join(dir, old), { recursive: true, force: true });
+  game.backedUp = Date.now();
+  save(); push();
+});
+const restore = id => withGame(id, async game => {
+  if (running.has(id)) throw new Error('Close the game first.');
+  const dir = cloudDir(game), latest = versions(dir)[0];
+  if (!latest) throw new Error('There is no backup for this game yet.');
+  const { response } = await dialog.showMessageBox(win, {
+    type: 'question', buttons: ['Cancel', 'Restore'], defaultId: 0, cancelId: 0,
+    message: `Restore saves for ${game.name}?`,
+    detail: `Backup from ${new Date(+latest).toLocaleString()}. Files with the same name are replaced. A copy of your current saves is kept.`
+  });
+  if (response !== 1) return;
+  await fs.promises.cp(game.saves, path.join(app.getPath('userData'), 'restore-backups', `${id}-${Date.now()}`), { recursive: true });
+  await fs.promises.cp(path.join(dir, latest), game.saves, { recursive: true });
+  return true;
+});
 
 async function play(id) {
   const game = data.games.find(g => g.id === id);
@@ -141,13 +195,16 @@ const handlers = {
   },
   'game:save': async (input) => {
     if (!RUNNABLE.includes(ext(input.exe)) || !fs.existsSync(input.exe)) throw new Error('Choose a game file that exists.');
+    const saves = (input.saves || '').trim();
+    if (saves) checkSaves(saves);
     const old = data.games.find(g => g.id === input.id);
     const game = old ? { ...old } : { id: randomUUID(), icon: null, cover: null, seconds: 0 };
     Object.assign(game, {
       name: input.name.trim() || path.parse(input.exe).name,
       exe: input.exe,
       folder: input.folder || path.dirname(input.exe),
-      args: input.args.trim()
+      args: input.args.trim(),
+      saves
     });
     setMedia(game, 'icon', input.iconSrc, false, IMAGES);
     setMedia(game, 'cover', input.coverSrc, false, MOTION);
@@ -174,6 +231,14 @@ const handlers = {
     return true;
   },
   'game:play': play,
+  'saves:backup': backup,
+  'saves:restore': restore,
+  'cloud:choose': async () => {
+    const result = await dialog.showOpenDialog(win, { title: 'Choose a folder inside your Google Drive', properties: ['openDirectory'] });
+    if (result.canceled) return;
+    data.cloud = result.filePaths[0];
+    save(); push();
+  },
   'site:toggle': ({ id, on }) => {
     data.sites = data.sites.filter(s => s !== id);
     if (on && SITES.some(s => s[0] === id)) data.sites.push(id);

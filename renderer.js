@@ -26,17 +26,24 @@ function media(src) {
 }
 const time = s => s < 3600 ? `${Math.floor(s / 60)} min played` : `${(s / 3600).toFixed(1)} h played`;
 
+const level = s => Math.floor(Math.sqrt(s / 1800)) + 1; // level 2 at 30 min, 3 at 2 h, 4 at 4.5 h
 function card(g) {
   const button = (text, onclick, className = '') => el('button', { textContent: text, onclick, className });
   return el('article', {},
     el('div', { className: 'cover' }, media(g.cover || g.icon)),
     el('div', { className: 'title' }, media(g.icon), el('h3', { textContent: g.name, title: g.name })),
-    el('small', { textContent: time(g.seconds) }),
+    el('small', { textContent: `Level ${level(g.seconds)}, ${time(g.seconds)}` }),
+    el('progress', { className: 'xp', value: g.seconds - (level(g.seconds) - 1) ** 2 * 1800, max: (2 * level(g.seconds) - 1) * 1800, title: 'Progress to the next level' }),
+    el('small', { textContent: g.backedUp ? `Saves backed up ${new Date(g.backedUp).toLocaleString()}` : '' }),
     el('div', { className: 'actions' },
       Object.assign(button(g.running ? 'Running' : 'Play', () => call('game:play', g.id), 'primary'), { disabled: g.running }),
       button('Folder', () => call('game:folder', g.id)),
       button('Edit', () => openGame(g)),
-      button('Remove', () => call('game:remove', g.id))));
+      button('Remove', () => call('game:remove', g.id)),
+      ...(state.cloud && g.saves ? [
+        button('Back up saves', () => call('saves:backup', g.id)),
+        button('Restore saves', async () => { if ((await call('saves:restore', g.id)).value) announce(g.name, 'Saves restored'); })
+      ] : [])));
 }
 function renderGames() {
   const query = $('#search').value.toLowerCase();
@@ -48,7 +55,11 @@ function renderGames() {
 function render(next) {
   const profileChanged = !state || JSON.stringify(state.profile) !== JSON.stringify(next.profile);
   for (const a of next.achievements) {
-    if (state && a.unlocked && !state.achievements.find(old => old.id === a.id).unlocked) announce(a);
+    if (state && a.unlocked && !state.achievements.find(old => old.id === a.id).unlocked) announce(a.title);
+  }
+  for (const g of next.games) {
+    const old = state && state.games.find(o => o.id === g.id);
+    if (old && level(g.seconds) > level(old.seconds)) announce(`${g.name}: level ${level(g.seconds)}`, 'Level up');
   }
   state = next;
   const done = state.achievements.filter(a => a.unlocked).length;
@@ -62,15 +73,18 @@ function render(next) {
     $('#banner').replaceChildren(media(state.profile.banner));
     $('#avatar').replaceChildren(media(state.profile.avatar) || state.profile.name[0].toUpperCase());
   }
+  $('#cloud').textContent = state.cloud ? 'Cloud saves: on' : 'Set up cloud saves';
+  $('#cloud').title = state.cloud || '';
   renderGames();
   renderTop();
   renderSites();
 }
-function announce(a) {
-  const note = el('p', {}, el('strong', { textContent: 'Achievement unlocked' }), el('span', { textContent: a.title }));
+function announce(title, heading = 'Achievement unlocked') {
+  const note = el('p', {}, el('strong', { textContent: heading }), el('span', { textContent: title }));
   $('#unlocks').append(note);
   setTimeout(() => note.remove(), 8000);
 }
+$('#cloud').onclick = () => call('cloud:choose');
 $('#trophies').onclick = () => $('#trophyDialog').showModal();
 function renderTop() {
   const best = state.games.filter(g => g.seconds > 0).sort((a, b) => b.seconds - a.seconds).slice(0, 5);
@@ -102,7 +116,7 @@ function openGame(g) {
   const form = gameDialog.querySelector('form');
   form.reset();
   editing = g ? g.id : null;
-  if (g) for (const key of ['exe', 'name', 'folder', 'args']) form.elements[key].value = g[key];
+  if (g) for (const key of ['exe', 'name', 'folder', 'args', 'saves']) form.elements[key].value = g[key] || '';
   gameDialog.showModal();
 }
 $('#add').onclick = () => openGame();
