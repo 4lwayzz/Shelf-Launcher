@@ -47,14 +47,57 @@ function renderGames() {
 }
 function render(next) {
   const profileChanged = !state || JSON.stringify(state.profile) !== JSON.stringify(next.profile);
+  for (const a of next.achievements) {
+    if (state && a.unlocked && !state.achievements.find(old => old.id === a.id).unlocked) announce(a);
+  }
   state = next;
+  const done = state.achievements.filter(a => a.unlocked).length;
+  $('#trophies').textContent = `Achievements ${done}/${state.achievements.length}`;
+  $('#trophyList').replaceChildren(...state.achievements.map(a => el('li', { className: a.unlocked ? 'won' : '' },
+    el('strong', { textContent: a.title }),
+    el('span', { textContent: a.text }),
+    el('small', { textContent: a.unlocked ? `Unlocked ${new Date(a.unlocked).toLocaleDateString()}` : 'Locked' }))));
   if (profileChanged) {
     $('#name').textContent = state.profile.name;
     $('#banner').replaceChildren(media(state.profile.banner));
     $('#avatar').replaceChildren(media(state.profile.avatar) || state.profile.name[0].toUpperCase());
   }
   renderGames();
+  renderTop();
+  renderSites();
 }
+function announce(a) {
+  const note = el('p', {}, el('strong', { textContent: 'Achievement unlocked' }), el('span', { textContent: a.title }));
+  $('#unlocks').append(note);
+  setTimeout(() => note.remove(), 8000);
+}
+$('#trophies').onclick = () => $('#trophyDialog').showModal();
+function renderTop() {
+  const best = state.games.filter(g => g.seconds > 0).sort((a, b) => b.seconds - a.seconds).slice(0, 5);
+  if (!best.length) return $('#top').replaceChildren(el('p', { textContent: 'Play a game to see it here. Time is counted when you close the game.' }));
+  $('#top').replaceChildren(
+    el('div', { className: 'cover' }, media(best[0].cover || best[0].icon)),
+    ...best.map((g, i) => el('div', { className: 'row' }, media(g.icon),
+      el('strong', { textContent: `${i + 1}. ${g.name}` }),
+      el('progress', { max: best[0].seconds, value: g.seconds }),
+      el('small', { textContent: time(g.seconds) }))));
+}
+function renderSites() {
+  const sorted = [...state.sites].sort((a, b) => b.chosen - a.chosen);
+  $('#free').replaceChildren(el('p', { textContent: 'Tick the sites you want to keep at the top.' }),
+    ...sorted.map(s => el('div', { className: 'row' },
+      el('input', { type: 'checkbox', checked: s.chosen, ariaLabel: `Keep ${s.name}`, onchange: e => call('site:toggle', { id: s.id, on: e.target.checked }) }),
+      el('strong', { textContent: s.name }),
+      el('span', { textContent: s.text }),
+      el('button', { textContent: 'Open site', onclick: () => call('site:open', s.id) }))));
+}
+document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => {
+  const tab = b.dataset.tab;
+  document.querySelectorAll('[data-tab]').forEach(x => x.setAttribute('aria-selected', x === b));
+  $('nav').hidden = $('#games').hidden = tab !== 'library';
+  $('#top').hidden = tab !== 'top';
+  $('#free').hidden = tab !== 'free';
+});
 function openGame(g) {
   const form = gameDialog.querySelector('form');
   form.reset();

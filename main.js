@@ -11,7 +11,39 @@ const RUNNABLE = ['exe', 'bat', 'cmd', 'lnk'];
 const ext = f => path.extname(f).slice(1).toLowerCase();
 const running = new Map(); // game id -> start time
 let win, dataFile, mediaDir;
-let data = { profile: { name: 'Player', avatar: null, banner: null }, games: [] };
+let data = { profile: { name: 'Player', avatar: null, banner: null }, games: [], achievements: {}, sites: [] };
+
+const SITES = [
+  ['steam', 'Steam', 'Free to play games', 'https://store.steampowered.com/genre/Free%20to%20Play/'],
+  ['epic', 'Epic Games', 'Free games of the week', 'https://store.epicgames.com/free-games'],
+  ['gog', 'GOG', 'Free DRM-free games', 'https://www.gog.com/en/games?priceRange=0,0'],
+  ['itch', 'itch.io', 'Free indie games', 'https://itch.io/games/free'],
+  ['gamejolt', 'Game Jolt', 'Indie games', 'https://gamejolt.com/games'],
+  ['indiedb', 'IndieDB', 'Indie games and demos', 'https://www.indiedb.com/games'],
+  ['freetogame', 'FreeToGame', 'Catalogue of free to play games', 'https://www.freetogame.com/games']
+];
+
+const total = () => data.games.reduce((sum, g) => sum + g.seconds, 0);
+const played = () => data.games.filter(g => g.plays || g.seconds > 0).length;
+const ACHIEVEMENTS = [
+  ['first_game', 'First on the shelf', 'Add your first game', () => data.games.length >= 1],
+  ['collector', 'Collector', 'Have 5 games in your library', () => data.games.length >= 5],
+  ['librarian', 'Librarian', 'Have 20 games in your library', () => data.games.length >= 20],
+  ['first_play', 'Press start', 'Play a game', () => played() >= 1],
+  ['variety', 'A bit of everything', 'Play 3 different games', () => played() >= 3],
+  ['hour', 'Warming up', 'Play for 1 hour in total', () => total() >= 3600],
+  ['ten_hours', 'Dedicated', 'Play for 10 hours in total', () => total() >= 36000],
+  ['hundred_hours', 'Legend', 'Play for 100 hours in total', () => total() >= 360000],
+  ['favourite', 'True favourite', 'Play one game for 5 hours', () => data.games.some(g => g.seconds >= 18000)],
+  ['identity', 'New identity', 'Change your profile name', () => data.profile.name !== 'Player'],
+  ['portrait', 'Say cheese', 'Add a profile picture', () => !!data.profile.avatar],
+  ['decorator', 'Decorator', 'Add a banner', () => !!data.profile.banner]
+];
+function unlock() {
+  const fresh = ACHIEVEMENTS.filter(([id, , , done]) => !data.achievements[id] && done());
+  for (const [id] of fresh) data.achievements[id] = Date.now();
+  if (fresh.length) save();
+}
 
 function load() {
   dataFile = path.join(app.getPath('userData'), 'library.json');
@@ -20,7 +52,7 @@ function load() {
   if (!fs.existsSync(dataFile)) return;
   try {
     const saved = JSON.parse(fs.readFileSync(dataFile, 'utf8'));
-    data = { profile: { ...data.profile, ...saved.profile }, games: saved.games || [] };
+    data = { profile: { ...data.profile, ...saved.profile }, games: saved.games || [], achievements: saved.achievements || {}, sites: saved.sites || [] };
   } catch {
     fs.copyFileSync(dataFile, `${dataFile}.broken-${Date.now()}`); // never lose a library
   }
@@ -33,11 +65,13 @@ const url = name => name ? pathToFileURL(path.join(mediaDir, name)).href : null;
 function state() {
   const p = data.profile;
   return {
+    sites: SITES.map(([id, name, text]) => ({ id, name, text, chosen: data.sites.includes(id) })),
+    achievements: ACHIEVEMENTS.map(([id, title, text]) => ({ id, title, text, unlocked: data.achievements[id] || null })),
     profile: { name: p.name, avatar: url(p.avatar), banner: url(p.banner) },
     games: data.games.map(g => ({ ...g, icon: url(g.icon), cover: url(g.cover), running: running.has(g.id) }))
   };
 }
-const push = () => { if (win && !win.isDestroyed()) win.webContents.send('state', state()); };
+const push = () => { unlock(); if (win && !win.isDestroyed()) win.webContents.send('state', state()); };
 
 const remove = name => {
   if (name) try { fs.rmSync(path.join(mediaDir, name), { force: true }); } catch {}
@@ -72,6 +106,8 @@ async function play(id) {
   const openWithSystem = async () => {
     const error = await shell.openPath(game.exe);
     if (error) throw new Error(error);
+    game.plays = (game.plays || 0) + 1;
+    save(); push();
   };
   if (ext(game.exe) !== 'exe') return openWithSystem();
   const args = (game.args.match(/(?:[^\s"]+|"[^"]*")+/g) || []).map(a => a.replace(/"/g, ''));
@@ -80,7 +116,7 @@ async function play(id) {
       const child = spawn(game.exe, args, { cwd: path.dirname(game.exe), detached: true, stdio: 'ignore' });
       child.once('error', reject);
       child.once('exit', () => stop(id));
-      child.once('spawn', () => { running.set(id, Date.now()); child.unref(); push(); resolve(); });
+      child.once('spawn', () => { running.set(id, Date.now()); game.plays = (game.plays || 0) + 1; save(); child.unref(); push(); resolve(); });
     });
   } catch {
     await openWithSystem(); // e.g. games that require administrator rights
@@ -138,6 +174,15 @@ const handlers = {
     return true;
   },
   'game:play': play,
+  'site:toggle': ({ id, on }) => {
+    data.sites = data.sites.filter(s => s !== id);
+    if (on && SITES.some(s => s[0] === id)) data.sites.push(id);
+    save(); push();
+  },
+  'site:open': id => {
+    const site = SITES.find(s => s[0] === id); // only addresses from the list above
+    if (site) return shell.openExternal(site[3]);
+  },
   'game:folder': async (id) => {
     const game = data.games.find(g => g.id === id);
     const error = game && await shell.openPath(game.folder);
@@ -159,6 +204,7 @@ else {
   app.on('second-instance', () => { if (win) { win.restore(); win.focus(); } });
   app.whenReady().then(() => {
     load();
+    unlock();
     for (const [channel, fn] of Object.entries(handlers)) ipcMain.handle(channel, (_e, arg) => fn(arg));
     createWindow();
   });

@@ -34,3 +34,17 @@ label span input { flex: 1; }
 .check { display: flex; align-items: center; }
 footer { display: flex; justify-content: flex-end; gap: 8px; }
 .toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); margin: 0; background: #a3324a; padding: 10px 16px; border-radius: 6px; }
+#trophyList { list-style: none; padding: 0; max-height: 55vh; overflow: auto; }
+#trophyList li { display: grid; padding: 10px 12px; border-left: 4px solid var(--line); margin-bottom: 8px; background: var(--panel); opacity: .55; }
+#trophyList li.won { border-color: var(--accent); opacity: 1; }
+#unlocks { position: fixed; right: 16px; bottom: 16px; }
+#unlocks p { display: grid; margin: 8px 0 0; padding: 12px 20px; background: var(--panel); border-left: 4px solid var(--accent); border-radius: 6px; }
+[hidden] { display: none !important; }
+#tabs { display: flex; gap: 8px; padding: 18px 28px 0; }
+#tabs [aria-selected="true"] { border-color: var(--accent); color: var(--accent); }
+.panel { padding: 20px 28px; max-width: 760px; }
+.panel .cover { max-width: 420px; margin-bottom: 16px; }
+.row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.row img { width: 28px; height: 28px; }
+.row strong { min-width: 140px; }
+.row progress, .row span { flex: 1; accent-color: var(--accent); }

@@ -9,10 +9,13 @@
 <body>
   <header>
     <div id="banner"></div>
-    <div id="me"><div id="avatar"></div><h1 id="name"></h1><button id="editProfile">Edit profile</button></div>
+    <div id="me"><div id="avatar"></div><h1 id="name"></h1><button id="trophies">Achievements</button><button id="editProfile">Edit profile</button></div>
   </header>
+  <div id="tabs" role="tablist"><button role="tab" data-tab="library" aria-selected="true">Library</button><button role="tab" data-tab="top" aria-selected="false">Most played</button><button role="tab" data-tab="free" aria-selected="false">Free games</button></div>
   <nav><input id="search" type="search" placeholder="Search games" aria-label="Search games"><button id="add" class="primary">Add game</button></nav>
   <main id="games"></main>
+  <section id="top" class="panel" hidden></section>
+  <section id="free" class="panel" hidden></section>
 
   <dialog id="gameDialog"><form>
     <h2>Game</h2>
@@ -34,6 +37,12 @@
     <label class="check"><input type="checkbox" name="clearBanner">Remove banner</label>
     <footer><button type="button" data-close>Cancel</button><button class="primary">Save profile</button></footer>
   </form></dialog>
+  <dialog id="trophyDialog"><form method="dialog">
+    <h2>Achievements</h2>
+    <ul id="trophyList"></ul>
+    <footer><button class="primary">Close</button></footer>
+  </form></dialog>
+  <div id="unlocks" aria-live="polite"></div>
   <script src="renderer.js"></script>
 </body>
 </html>
